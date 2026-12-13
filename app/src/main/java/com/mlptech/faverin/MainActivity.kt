@@ -33,6 +33,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -43,6 +44,8 @@ import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -218,7 +221,45 @@ fun ChecklistScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Barra de filtro para alternar entre ordem de inserção e ordem alfanumérica (A-Z)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (uiState.ordenarAlfanumerico) {
+                        "Exibindo em ordem A–Z"
+                    } else {
+                        "Exibindo por ordem de inserção"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                FilterChip(
+                    selected = uiState.ordenarAlfanumerico,
+                    onClick = { checklistViewModel.alternarOrdenacao() },
+                    label = {
+                        Text(
+                            text = if (uiState.ordenarAlfanumerico) "Ordem A–Z" else "Ordenar A–Z"
+                        )
+                    },
+                    leadingIcon = if (uiState.ordenarAlfanumerico) {
+                        {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = "Ordenação ativa",
+                                modifier = Modifier.size(FilterChipDefaults.IconSize)
+                            )
+                        }
+                    } else null
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
 
             LazyColumn(
                 modifier = Modifier.weight(1f),
@@ -278,7 +319,6 @@ fun SecaoChecklistCard(
                 .fillMaxWidth()
                 .padding(14.dp)
         ) {
-            // Cabeçalho permanente do Card
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -319,7 +359,6 @@ fun SecaoChecklistCard(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
             )
 
-            // Conteúdo interno do card
             if (itens.isEmpty()) {
                 Text(
                     text = mensagemVazia,

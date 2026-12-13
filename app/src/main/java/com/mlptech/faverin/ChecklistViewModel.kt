@@ -5,6 +5,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.text.Collator
+import java.util.Locale
 
 data class ChecklistUiState(
     val novoTexto: String = "",
@@ -12,14 +14,53 @@ data class ChecklistUiState(
         ChecklistItem(id = 1L, titulo = "Configurar projeto no Android Studio", concluido = true),
         ChecklistItem(id = 2L, titulo = "Testar checklist no emulador ou celular")
     ),
-    val itemEmEdicao: ChecklistItem? = null
+    val itemEmEdicao: ChecklistItem? = null,
+    val ordenarAlfanumerico: Boolean = false
 ) {
-    val itensPendentes: List<ChecklistItem> get() = itens.filter { !it.concluido }
-    val itensVerificados: List<ChecklistItem> get() = itens.filter { it.concluido }
+    val itensPendentes: List<ChecklistItem>
+        get() = itens.filter { !it.concluido }.aplicarOrdenacao(ordenarAlfanumerico)
+
+    val itensVerificados: List<ChecklistItem>
+        get() = itens.filter { it.concluido }.aplicarOrdenacao(ordenarAlfanumerico)
+
     val totalItens: Int get() = itens.size
-    val totalConcluidos: Int get() = itensVerificados.size
+    val totalConcluidos: Int get() = itens.count { it.concluido }
     val progresso: Float
         get() = if (totalItens == 0) 0f else totalConcluidos.toFloat() / totalItens
+}
+
+private val collatorPtBr: Collator = Collator.getInstance(Locale("pt", "BR")).apply {
+    strength = Collator.PRIMARY
+}
+
+private val regexPartes = Regex("(\\d+|\\D+)")
+
+private fun List<ChecklistItem>.aplicarOrdenacao(ativo: Boolean): List<ChecklistItem> {
+    if (!ativo) return this
+    return sortedWith { a, b -> compararAlfanumericoNatural(a.titulo, b.titulo) }
+}
+
+private fun compararAlfanumericoNatural(textoA: String, textoB: String): Int {
+    val partesA = regexPartes.findAll(textoA.trim()).map { it.value }.toList()
+    val partesB = regexPartes.findAll(textoB.trim()).map { it.value }.toList()
+
+    val limite = minOf(partesA.size, partesB.size)
+    for (i in 0 until limite) {
+        val pA = partesA[i]
+        val pB = partesB[i]
+
+        val numA = pA.toBigIntegerOrNull()
+        val numB = pB.toBigIntegerOrNull()
+
+        val resultado = if (numA != null && numB != null) {
+            numA.compareTo(numB)
+        } else {
+            collatorPtBr.compare(pA, pB)
+        }
+
+        if (resultado != 0) return resultado
+    }
+    return partesA.size.compareTo(partesB.size)
 }
 
 class ChecklistViewModel : ViewModel() {
@@ -29,6 +70,10 @@ class ChecklistViewModel : ViewModel() {
 
     private var ultimoItemRemovido: ChecklistItem? = null
     private var ultimoIndiceRemovido: Int = -1
+
+    fun alternarOrdenacao() {
+        _uiState.update { it.copy(ordenarAlfanumerico = !it.ordenarAlfanumerico) }
+    }
 
     fun onTextoAlterado(texto: String) {
         _uiState.update { it.copy(novoTexto = texto) }
