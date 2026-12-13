@@ -37,3 +37,45 @@ app/src/main/java/com/mlptech/faverin/
 ├── MainActivity.kt          # Ponto de entrada, Scaffold, componentes Composables e gestos
 ├── ChecklistViewModel.kt    # Gerenciamento de estado reativo, regras de ordenação e histórico de remoção
 └── ui/theme/                # Definições de tema, tipografia e paleta de cores Material 3
+```
+
+## 🔁 Fluxo de Estado
+
+ChecklistUiState: Data class imutável que concentra a lista principal (itens), o campo de entrada (novoTexto), o estado do filtro (ordenarAlfanumerico) e o item em edição (itemEmEdicao), derivando automaticamente itensPendentes, itensVerificados e progresso.
+
+ChecklistViewModel: Centraliza as mutações de estado por meio de MutableStateFlow.update, mantendo a lista base na ordem cronológica de inserção enquanto aplica a ordenação natural sob demanda nas propriedades derivadas.
+
+Camada Composable (ChecklistScreen): Observa o estado com collectAsState() e delega eventos de interação ao ViewModel, mantendo os componentes visuais desacoplados da lógica de negócio.
+
+## 🚀 Como Executar Localmente
+
+### Pré-requisitos
+
+Android Studio (versão compatível com AGP 9.5.3 e Kotlin 2.2.10)
+
+JDK 11 ou superior configurado no Gradle
+
+Dispositivo físico com Android 8.1 (API 27)+ ou Emulador Android (AVD)
+
+### Passos
+Clone este repositório:
+
+Bash
+git clone [https://github.com/mateuslph/FaverIn.git](https://github.com/mateuslph/FaverIn.git)
+Abra a pasta do projeto no Android Studio.
+
+Aguarde a sincronização automática do Gradle (Sync Project with Gradle Files) resolver o catálogo gradle/libs.versions.toml.
+
+Selecione um emulador ou dispositivo conectado e execute o app (Shift + F10).
+
+## 🗺️ Próximos Passos (Roadmap)
+[ ] 💾 Persistência local permanente com Room Database (SQLite) ou DataStore
+
+[ ] 🗂️ Suporte a múltiplas listas de checklist personalizadas
+
+[ ] 🔍 Campo de busca rápida para filtragem por palavra-chave
+
+[ ] 🧪 Testes unitários para o ChecklistViewModel e comparador alfanumérico
+
+## 📄 Licença
+Este projeto está sob a licença MIT. Consulte o arquivo LICENSE para mais detalhes.
