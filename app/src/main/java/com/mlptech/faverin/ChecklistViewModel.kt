@@ -11,10 +11,13 @@ data class ChecklistUiState(
     val itens: List<ChecklistItem> = listOf(
         ChecklistItem(id = 1L, titulo = "Configurar projeto no Android Studio", concluido = true),
         ChecklistItem(id = 2L, titulo = "Testar checklist no emulador ou celular")
-    )
+    ),
+    val itemEmEdicao: ChecklistItem? = null
 ) {
+    val itensPendentes: List<ChecklistItem> get() = itens.filter { !it.concluido }
+    val itensVerificados: List<ChecklistItem> get() = itens.filter { it.concluido }
     val totalItens: Int get() = itens.size
-    val totalConcluidos: Int get() = itens.count { it.concluido }
+    val totalConcluidos: Int get() = itensVerificados.size
     val progresso: Float
         get() = if (totalItens == 0) 0f else totalConcluidos.toFloat() / totalItens
 }
@@ -23,6 +26,9 @@ class ChecklistViewModel : ViewModel() {
 
     private val _uiState = MutableStateFlow(ChecklistUiState())
     val uiState: StateFlow<ChecklistUiState> = _uiState.asStateFlow()
+
+    private var ultimoItemRemovido: ChecklistItem? = null
+    private var ultimoIndiceRemovido: Int = -1
 
     fun onTextoAlterado(texto: String) {
         _uiState.update { it.copy(novoTexto = texto) }
@@ -39,7 +45,7 @@ class ChecklistViewModel : ViewModel() {
 
         _uiState.update { estadoAtual ->
             estadoAtual.copy(
-                itens = listOf(novoItem) + estadoAtual.itens, // Novos itens entram no topo
+                itens = listOf(novoItem) + estadoAtual.itens,
                 novoTexto = ""
             )
         }
@@ -56,10 +62,32 @@ class ChecklistViewModel : ViewModel() {
     }
 
     fun removerItem(id: Long) {
+        val listaAtual = _uiState.value.itens
+        val indice = listaAtual.indexOfFirst { it.id == id }
+        if (indice == -1) return
+
+        ultimoItemRemovido = listaAtual[indice]
+        ultimoIndiceRemovido = indice
+
         _uiState.update { estadoAtual ->
             estadoAtual.copy(
                 itens = estadoAtual.itens.filterNot { it.id == id }
             )
+        }
+    }
+
+    fun desfazerRemocao() {
+        val itemParaRestaurar = ultimoItemRemovido ?: return
+        val indiceOriginal = ultimoIndiceRemovido
+
+        ultimoItemRemovido = null
+        ultimoIndiceRemovido = -1
+
+        _uiState.update { estadoAtual ->
+            val novaLista = estadoAtual.itens.toMutableList()
+            val posicaoSegura = indiceOriginal.coerceIn(0, novaLista.size)
+            novaLista.add(posicaoSegura, itemParaRestaurar)
+            estadoAtual.copy(itens = novaLista)
         }
     }
 
@@ -68,6 +96,32 @@ class ChecklistViewModel : ViewModel() {
             estadoAtual.copy(
                 itens = estadoAtual.itens.filterNot { it.concluido }
             )
+        }
+    }
+
+    fun iniciarEdicao(item: ChecklistItem) {
+        _uiState.update { it.copy(itemEmEdicao = item) }
+    }
+
+    fun cancelarEdicao() {
+        _uiState.update { it.copy(itemEmEdicao = null) }
+    }
+
+    fun salvarEdicao(novoTitulo: String) {
+        val textoLimpo = novoTitulo.trim()
+        val itemAlvo = _uiState.value.itemEmEdicao ?: return
+
+        if (textoLimpo.isNotEmpty()) {
+            _uiState.update { estadoAtual ->
+                estadoAtual.copy(
+                    itens = estadoAtual.itens.map { item ->
+                        if (item.id == itemAlvo.id) item.copy(titulo = textoLimpo) else item
+                    },
+                    itemEmEdicao = null
+                )
+            }
+        } else {
+            cancelarEdicao()
         }
     }
 }
