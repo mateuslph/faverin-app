@@ -1,14 +1,14 @@
 import java.util.Properties
 
-        plugins {
-            alias(libs.plugins.android.application)
-            alias(libs.plugins.kotlin.compose)
-        }
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+}
 
 val keystorePropertiesFile = rootProject.file("keystore.properties")
 val keystoreProperties = Properties().apply {
     if (keystorePropertiesFile.exists()) {
-        load(keystorePropertiesFile.inputStream())
+        keystorePropertiesFile.inputStream().use { load(it) }
     }
 }
 
@@ -31,7 +31,14 @@ android {
     signingConfigs {
         create("release") {
             if (keystorePropertiesFile.exists()) {
-                storeFile = file(keystoreProperties.getProperty("storeFile"))
+                val caminhoKeystore = keystoreProperties.getProperty("storeFile")
+                    ?: error("Propriedade 'storeFile' não encontrada no keystore.properties")
+                val arquivoKeystore = file(caminhoKeystore)
+                require(arquivoKeystore.exists()) {
+                    "Arquivo de keystore não encontrado em: ${arquivoKeystore.absolutePath}"
+                }
+
+                storeFile = arquivoKeystore
                 storePassword = keystoreProperties.getProperty("storePassword")
                 keyAlias = keystoreProperties.getProperty("keyAlias")
                 keyPassword = keystoreProperties.getProperty("keyPassword")
@@ -43,15 +50,16 @@ android {
         release {
             signingConfig = signingConfigs.getByName("release")
             optimization {
-                enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
+                enable = false
             }
         }
     }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
+
     buildFeatures {
         compose = true
     }
@@ -68,10 +76,29 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+
     testImplementation(libs.junit)
+    androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
+}
+
+// Gera automaticamente o APK renomeado (FaverIn-v1.0.apk) ao compilar o release
+tasks.matching { it.name == "assembleRelease" }.configureEach {
+    val versao = android.defaultConfig.versionName ?: "1.0"
+    val pastaSaida = layout.buildDirectory.dir("outputs/apk/release")
+
+    doLast {
+        val dir = pastaSaida.get().asFile
+        val apkOriginal = File(dir, "app-release.apk")
+        val apkRenomeado = File(dir, "FaverIn-v$versao.apk")
+
+        if (apkOriginal.exists()) {
+            apkOriginal.copyTo(apkRenomeado, overwrite = true)
+            println("APK renomeado gerado em: ${apkRenomeado.absolutePath}")
+        }
+    }
 }
