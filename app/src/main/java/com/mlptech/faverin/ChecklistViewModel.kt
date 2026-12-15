@@ -1,6 +1,10 @@
 package com.mlptech.faverin
 
 import androidx.lifecycle.ViewModel
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.Query
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -8,28 +12,34 @@ import kotlinx.coroutines.flow.update
 import java.text.Collator
 import java.util.Locale
 
+data class ChecklistItem(
+    val id: String = "",
+    val titulo: String = "",
+    val concluido: Boolean = false,
+    val criadaEm: Long = System.currentTimeMillis()
+)
+
 data class ChecklistUiState(
     val novoTexto: String = "",
-    val itens: List<ChecklistItem> = listOf(
-        ChecklistItem(id = 1L, titulo = "Configurar projeto no Android Studio", concluido = true),
-        ChecklistItem(id = 2L, titulo = "Testar checklist no emulador ou celular")
-    ),
+    val itens: List<ChecklistItem> = emptyList(),
     val itemEmEdicao: ChecklistItem? = null,
-    val ordenarAlfanumerico: Boolean = false
+    val ordenarAlfanumerico: Boolean = false,
+    val carregando: Boolean = false,
+    val erroMensagem: String? = null
 ) {
-    val itensPendentes: List<ChecklistItem>
-        get() = itens.filter { !it.concluido }.aplicarOrdenacao(ordenarAlfanumerico)
+    val itensPendentes: List<ChecklistItem> =
+        itens.filter { !it.concluido }.aplicarOrdenacao(ordenarAlfanumerico)
 
-    val itensVerificados: List<ChecklistItem>
-        get() = itens.filter { it.concluido }.aplicarOrdenacao(ordenarAlfanumerico)
+    val itensVerificados: List<ChecklistItem> =
+        itens.filter { it.concluido }.aplicarOrdenacao(ordenarAlfanumerico)
 
-    val totalItens: Int get() = itens.size
-    val totalConcluidos: Int get() = itens.count { it.concluido }
-    val progresso: Float
-        get() = if (totalItens == 0) 0f else totalConcluidos.toFloat() / totalItens
+    val totalItens: Int = itens.size
+    val totalConcluidos: Int = itens.count { it.concluido }
+    val progresso: Float =
+        if (totalItens == 0) 0f else totalConcluidos.toFloat() / totalItens
 }
 
-private val collatorPtBr: Collator = Collator.getInstance(Locale("pt", "BR")).apply {
+private val collatorPtBr: Collator = Collator.getInstance(Locale.forLanguageTag("pt-BR")).apply {
     strength = Collator.PRIMARY
 }
 
@@ -65,11 +75,67 @@ private fun compararAlfanumericoNatural(textoA: String, textoB: String): Int {
 
 class ChecklistViewModel : ViewModel() {
 
+    private val auth: FirebaseAuth = FirebaseAuth.getInstance()
+    private val db: FirebaseFirestore = FirebaseFirestore.getInstance()
+    private var listenerRegistration: ListenerRegistration? = null
+
     private val _uiState = MutableStateFlow(ChecklistUiState())
     val uiState: StateFlow<ChecklistUiState> = _uiState.asStateFlow()
 
     private var ultimoItemRemovido: ChecklistItem? = null
-    private var ultimoIndiceRemovido: Int = -1
+
+    private fun colecaoTarefasUsuario() =
+        auth.currentUser?.uid?.let { uid ->
+            db.collection("usuarios").document(uid).collection("tarefas")
+        }
+
+    fun iniciarSincronizacao() {
+        val colecao = colecaoTarefasUsuario() ?: return
+        listenerRegistration?.remove()
+        _uiState.update { it.copy(carregando = true, erroMensagem = null) }
+
+        listenerRegistration = colecao
+            .orderBy("criadaEm", Query.Direction.DESCENDING)
+            .addSnapshotListener { snapshot, erro ->
+                if (erro != null) {
+                    _uiState.update {
+                        it.copy(
+                            carregando = false,
+                            erroMensagem = erro.localizedMessage ?: "Erro ao sincronizar tarefas."
+                        )
+                    }
+                    return@addSnapshotListener
+                }
+
+                if (snapshot == null) {
+                    _uiState.update { it.copy(carregando = false) }
+                    return@addSnapshotListener
+                }
+
+                val listaAtualizada = snapshot.documents.mapNotNull { doc ->
+                    doc.toObject(ChecklistItem::class.java)?.copy(id = doc.id)
+                }
+
+                _uiState.update { estadoAtual ->
+                    estadoAtual.copy(
+                        itens = listaAtualizada,
+                        carregando = false,
+                        erroMensagem = null
+                    )
+                }
+            }
+    }
+
+    fun pararSincronizacao() {
+        listenerRegistration?.remove()
+        listenerRegistration = null
+        ultimoItemRemovido = null
+        _uiState.value = ChecklistUiState()
+    }
+
+    fun limparErro() {
+        _uiState.update { it.copy(erroMensagem = null) }
+    }
 
     fun alternarOrdenacao() {
         _uiState.update { it.copy(ordenarAlfanumerico = !it.ordenarAlfanumerico) }
@@ -80,67 +146,76 @@ class ChecklistViewModel : ViewModel() {
     }
 
     fun adicionarItem() {
+        val colecao = colecaoTarefasUsuario() ?: return
         val textoLimpo = _uiState.value.novoTexto.trim()
         if (textoLimpo.isEmpty()) return
 
+        _uiState.update { it.copy(novoTexto = "") }
+
+        val docRef = colecao.document()
         val novoItem = ChecklistItem(
-            id = System.currentTimeMillis(),
-            titulo = textoLimpo
+            id = docRef.id,
+            titulo = textoLimpo,
+            concluido = false,
+            criadaEm = System.currentTimeMillis()
         )
-
-        _uiState.update { estadoAtual ->
-            estadoAtual.copy(
-                itens = listOf(novoItem) + estadoAtual.itens,
-                novoTexto = ""
-            )
+        docRef.set(novoItem).addOnFailureListener { e ->
+            _uiState.update { it.copy(erroMensagem = e.localizedMessage) }
         }
     }
 
-    fun alternarConcluido(id: Long) {
-        _uiState.update { estadoAtual ->
-            estadoAtual.copy(
-                itens = estadoAtual.itens.map { item ->
-                    if (item.id == id) item.copy(concluido = !item.concluido) else item
-                }
-            )
-        }
+    fun alternarConcluido(id: String) {
+        val colecao = colecaoTarefasUsuario() ?: return
+        val itemAtual = _uiState.value.itens.find { it.id == id } ?: return
+
+        colecao.document(id)
+            .update("concluido", !itemAtual.concluido)
+            .addOnFailureListener { e ->
+                _uiState.update { it.copy(erroMensagem = e.localizedMessage) }
+            }
     }
 
-    fun removerItem(id: Long) {
-        val listaAtual = _uiState.value.itens
-        val indice = listaAtual.indexOfFirst { it.id == id }
-        if (indice == -1) return
+    fun removerItem(id: String) {
+        val colecao = colecaoTarefasUsuario() ?: return
+        val itemAlvo = _uiState.value.itens.find { it.id == id } ?: return
 
-        ultimoItemRemovido = listaAtual[indice]
-        ultimoIndiceRemovido = indice
-
-        _uiState.update { estadoAtual ->
-            estadoAtual.copy(
-                itens = estadoAtual.itens.filterNot { it.id == id }
-            )
+        ultimoItemRemovido = itemAlvo
+        if (_uiState.value.itemEmEdicao?.id == id) {
+            _uiState.update { it.copy(itemEmEdicao = null) }
         }
+
+        colecao.document(id)
+            .delete()
+            .addOnFailureListener { e ->
+                _uiState.update { it.copy(erroMensagem = e.localizedMessage) }
+            }
     }
 
     fun desfazerRemocao() {
+        val colecao = colecaoTarefasUsuario() ?: return
         val itemParaRestaurar = ultimoItemRemovido ?: return
-        val indiceOriginal = ultimoIndiceRemovido
-
         ultimoItemRemovido = null
-        ultimoIndiceRemovido = -1
 
-        _uiState.update { estadoAtual ->
-            val novaLista = estadoAtual.itens.toMutableList()
-            val posicaoSegura = indiceOriginal.coerceIn(0, novaLista.size)
-            novaLista.add(posicaoSegura, itemParaRestaurar)
-            estadoAtual.copy(itens = novaLista)
-        }
+        colecao.document(itemParaRestaurar.id)
+            .set(itemParaRestaurar)
+            .addOnFailureListener { e ->
+                _uiState.update { it.copy(erroMensagem = e.localizedMessage) }
+            }
     }
 
     fun limparConcluidos() {
-        _uiState.update { estadoAtual ->
-            estadoAtual.copy(
-                itens = estadoAtual.itens.filterNot { it.concluido }
-            )
+        val colecao = colecaoTarefasUsuario() ?: return
+        val concluidos = _uiState.value.itens.filter { it.concluido }
+        if (concluidos.isEmpty()) return
+
+        concluidos.chunked(500).forEach { lote ->
+            val batch = db.batch()
+            lote.forEach { item ->
+                batch.delete(colecao.document(item.id))
+            }
+            batch.commit().addOnFailureListener { e ->
+                _uiState.update { it.copy(erroMensagem = e.localizedMessage) }
+            }
         }
     }
 
@@ -153,20 +228,23 @@ class ChecklistViewModel : ViewModel() {
     }
 
     fun salvarEdicao(novoTitulo: String) {
+        val colecao = colecaoTarefasUsuario() ?: return
         val textoLimpo = novoTitulo.trim()
         val itemAlvo = _uiState.value.itemEmEdicao ?: return
 
-        if (textoLimpo.isNotEmpty()) {
-            _uiState.update { estadoAtual ->
-                estadoAtual.copy(
-                    itens = estadoAtual.itens.map { item ->
-                        if (item.id == itemAlvo.id) item.copy(titulo = textoLimpo) else item
-                    },
-                    itemEmEdicao = null
-                )
-            }
-        } else {
-            cancelarEdicao()
+        _uiState.update { it.copy(itemEmEdicao = null) }
+
+        if (textoLimpo.isNotEmpty() && textoLimpo != itemAlvo.titulo) {
+            colecao.document(itemAlvo.id)
+                .update("titulo", textoLimpo)
+                .addOnFailureListener { e ->
+                    _uiState.update { it.copy(erroMensagem = e.localizedMessage) }
+                }
         }
+    }
+
+    override fun onCleared() {
+        listenerRegistration?.remove()
+        super.onCleared()
     }
 }

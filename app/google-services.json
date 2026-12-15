@@ -1,0 +1,55 @@
+{
+  "project_info": {
+    "project_number": "309014097455",
+    "project_id": "mlptech-faverin",
+    "storage_bucket": "mlptech-faverin.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:309014097455:android:8ba8cfefe7c1956fa520da",
+        "android_client_info": {
+          "package_name": "com.mlptech.faverin"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "309014097455-9gcelt0hudvkejcint41j0qhf092b3bk.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.mlptech.faverin",
+            "certificate_hash": "cedd088100878b2d786a7521500774929ca55913"
+          }
+        },
+        {
+          "client_id": "309014097455-gbubndtgeah2auiuaokos5vrjqif84dd.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.mlptech.faverin",
+            "certificate_hash": "d25e02ad00d170a706ddb8fa1b4dac0716e5afa7"
+          }
+        },
+        {
+          "client_id": "309014097455-1ivlb9cn7d14a08b22ne59elhua07bp7.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD1xoghmKvI-N44s__d8s66h11bqZZ95U4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "309014097455-1ivlb9cn7d14a08b22ne59elhua07bp7.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
